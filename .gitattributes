@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bin binary
+*.zst binary
+*.onnx binary
+*.otf binary
+*.ico binary
+*.png binary
+assets/licenses/rust-libraries.html linguist-generated=true

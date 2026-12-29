@@ -1,0 +1,13 @@
+Word meanings: @langle/ja, ja-en, ja-ko and ja-vi (CC BY-SA 4.0, https://github.com/stkhat/langle), derived from JMdict by the Electronic Dictionary Research and Development Group (https://www.edrdg.org/edrdg/licence.html), Wiktionary contributors, FrequencyWords by Hermit Dave, the Leipzig Corpora Collection and other sources. Korean and Vietnamese meanings marked "(AI)" on Anki cards were written by an AI model for that project, not taken from a dictionary.
+
+Kanji readings and meanings: KANJIDIC2 by the Electronic Dictionary Research and Development Group (CC BY-SA 4.0, https://www.edrdg.org/edrdg/licence.html).
+
+Example sentences: Tanaka Corpus, maintained by Tatoeba contributors (CC BY 2.0 FR, https://tatoeba.org).
+
+Word splitting: MeCab IPADIC (Nara Institute of Science and Technology; see IPADIC.txt) with the vibrato library.
+
+Text recognition: PP-OCRv6 small models by the PaddleOCR authors (Apache 2.0), converted by RapidOCR.
+
+Kanji forms: OpenCC (Apache 2.0). Bundled kana font: a subset of Noto Sans CJK, copyright 2014-2021 Adobe (SIL Open Font License 1.1).
+
+The dictionary files were selected, shortened and reformatted for this app. CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/. CC BY 2.0 FR: https://creativecommons.org/licenses/by/2.0/fr/. The other license texts, and those of the Rust libraries, are in the "licenses" folder.

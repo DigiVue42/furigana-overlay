@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Furigana Overlay</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Furigana">
+<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1e2027" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #fbfaf7; --card: #ffffff; --field: #f0eee7; --text: #1f2430; --muted: #626878; --line: #e2e0d8;
+  --accent: #b3402a; --chosen: #f4d6cd; --chosen-text: #782616; --edge: #a8a8a4;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1e2027; --card: #262932; --field: #2c2f39; --text: #e8e6e0; --muted: #a0a4b2; --line: #383b46;
+    --accent: #f0937c; --chosen: #7a3a2c; --chosen-text: #ffe2da; --edge: #707586;
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--page); color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  overflow: hidden; overscroll-behavior: none;
+}
+:lang(ja) { font-family: "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", system-ui, sans-serif; }
+button, input { font: inherit; color: inherit; }
+button {
+  min-height: 44px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field);
+  touch-action: manipulation;
+}
+button:disabled { opacity: .45; }
+button.main, a.main { background: #b3402a; border-color: #b3402a; color: #fff; }
+a.main { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 8px; text-decoration: none; }
+button.on { background: var(--chosen); border-color: var(--accent); color: var(--chosen-text); }
+button.warn { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input[type=text], input[type=search] {
+  width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px;
+  background: var(--field); font-size: 16px; -webkit-appearance: none; appearance: none;
+}
+.muted { color: var(--muted); font-size: 14px; }
+
+#lock {
+  height: 100%; overflow: auto; display: grid; place-content: center; justify-items: center; gap: 14px;
+  padding: 24px; text-align: center;
+}
+#lock img { width: 72px; height: 72px; }
+#lock h1 { margin: 0; font-size: 22px; }
+#lock p { margin: 0; max-width: 30ch; }
+#passkey {
+  width: 220px; min-height: 64px; padding: 0 0 0 .35em; text-align: center; font: 600 34px ui-monospace, Menlo, monospace;
+  letter-spacing: .35em; text-transform: uppercase;
+}
+#lock-note { min-height: 1.4em; color: var(--accent); }
+
+/* Without a fixed column, a long window title would make the page wider than the screen. */
+#app { height: 100%; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); }
+header {
+  display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line);
+  padding: calc(8px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 8px calc(16px + env(safe-area-inset-left));
+}
+header div { flex: 1; min-width: 0; }
+header button { flex: none; }
+#window { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.3; }
+main { min-height: 0; position: relative; }
+section {
+  height: 100%; overflow: hidden auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 12px calc(16px + env(safe-area-inset-right)) 24px calc(16px + env(safe-area-inset-left));
+}
+nav { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+nav button { min-height: 52px; border: 0; border-radius: 0; background: none; color: var(--muted); border-top: 3px solid transparent; }
+nav button[aria-selected=true] { color: var(--accent); border-top-color: var(--accent); font-weight: 600; }
+
+.bar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.bar .grow { flex: 1; }
+.choice { display: flex; }
+.choice button { border-radius: 0; margin-left: -1px; padding: 0 12px; }
+.choice button:first-child { border-radius: 8px 0 0 8px; margin-left: 0; }
+.choice button:last-child { border-radius: 0 8px 8px 0; }
+
+.passage { margin: 0 0 18px; font-size: 25px; line-height: 2.15; word-break: break-word; }
+.passage.old { opacity: .5; }
+.word { border-radius: 5px; cursor: pointer; }
+.word:active { background: var(--chosen); }
+rt { font-size: .5em; color: var(--accent); user-select: none; -webkit-user-select: none; }
+.empty { padding: 56px 12px; text-align: center; color: var(--muted); }
+canvas { display: block; width: 100%; height: auto; border-radius: 8px; margin-bottom: 16px; background: var(--field); }
+
+.sticky { position: sticky; top: -12px; z-index: 1; background: var(--page); margin: -12px 0 0; padding: 12px 0 1px; }
+.row { display: grid; grid-template-columns: minmax(76px, 27%) 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row .name { font-size: 22px; line-height: 1.7; overflow-wrap: anywhere; }
+.row .name.one { font-size: 34px; line-height: 1.2; }
+.row .lines { min-width: 0; font-size: 14px; line-height: 1.35; }
+.row .lines div { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.row .lines div + div { color: var(--muted); }
+.row.open .lines div { display: block; }
+.row .sentence { grid-column: 1 / -1; font-size: 15px; color: var(--muted); }
+.row:not(.open) .sentence { display: none; }
+.buttons { display: flex; gap: 8px; }
+.square { width: 44px; padding: 0; display: grid; place-items: center; }
+.square svg { width: 16px; height: 16px; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 20px 0 4px; }
+
+.set { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin: 0 0 18px; padding: 0 14px; }
+.set > * { border-bottom: 1px solid var(--line); min-height: 50px; padding: 8px 0; display: flex; align-items: center; gap: 12px; }
+.set > *:last-child { border-bottom: 0; }
+.set label span:first-child, .set .name { flex: 1; }
+.set .stack { flex-wrap: wrap; }
+.set input[type=range] { width: 100%; height: 30px; margin: 0; accent-color: var(--accent); }
+.set input[type=color] { width: 52px; height: 36px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: var(--field); }
+.set button { min-height: 36px; }
+.set input[type=checkbox] {
+  -webkit-appearance: none; appearance: none; flex: none; width: 50px; height: 30px; margin: 0; border-radius: 15px;
+  background: var(--edge); position: relative; transition: background .15s;
+}
+.set input[type=checkbox]::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .15s;
+}
+.set input[type=checkbox]:checked { background: #b3402a; }
+.set input[type=checkbox]:checked::after { transform: translateX(20px); }
+
+#shade { position: fixed; inset: 0; background: rgb(0 0 0 / .45); z-index: 5; }
+#sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); border-radius: 16px 16px 0 0;
+  padding: 18px 20px calc(18px + env(safe-area-inset-bottom)); max-height: 75%; overflow: auto; max-width: 640px; margin: 0 auto;
+}
+#sheet .name { font-size: 32px; line-height: 1.8; }
+#sheet p { margin: 0 0 8px; }
+#sheet .bar { margin: 14px 0 0; }
+#toast {
+  position: fixed; left: 16px; right: 16px; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 7; margin: 0 auto; max-width: 480px;
+  background: #1f2430; color: #fff; border: 1px solid #707586; border-radius: 10px; padding: 10px 14px; font-size: 15px;
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<form id="lock" hidden>
+  <img src="icon.png" alt="">
+  <h1>Furigana Overlay</h1>
+  <p>Enter the passkey from the desktop app. It is under Settings, Phone.</p>
+  <input id="passkey" type="text" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Passkey" enterkeyhint="go">
+  <button class="main" style="width: 220px">Connect</button>
+  <p id="lock-note" role="alert"></p>
+</form>
+
+<div id="app" hidden>
+  <header>
+    <div><p id="window" style="margin: 0"></p><p id="summary" class="muted" style="margin: 0" role="status"></p></div>
+    <button id="show"></button>
+  </header>
+  <main>
+    <section id="live">
+      <div class="bar">
+        <div class="choice" id="view" hidden><button data-view="text">Text</button><button data-view="picture">Picture</button></div>
+        <span class="grow"></span>
+        <button id="take">Read a photo</button>
+        <input id="file" type="file" accept="image/*" hidden>
+      </div>
+      <canvas id="picture" hidden></canvas>
+      <div id="passages"></div>
+    </section>
+    <section id="photo" hidden>
+      <div class="bar"><button id="back">Back</button><span class="grow"></span><button id="again">Another photo</button></div>
+      <canvas id="photo-picture"></canvas>
+      <div id="photo-passages"></div>
+    </section>
+    <section id="list" hidden>
+      <div class="sticky">
+        <div class="bar">
+          <div class="choice" id="which"><button data-show="learning">Learning</button><button data-show="known">Known</button><button data-show="all">All</button></div>
+        </div>
+        <div class="bar"><input id="search" type="search" placeholder="Search" aria-label="Search" autocomplete="off"></div>
+      </div>
+      <div class="bar">
+        <span class="grow muted" id="count"></span>
+        <button id="clear">Clear all</button><button id="export" class="main">Export to Anki</button>
+      </div>
+      <div id="rows"></div>
+      <button id="more" hidden style="width: 100%; margin-top: 12px">Show more</button>
+    </section>
+    <section id="settings" hidden></section>
+  </main>
+  <nav role="tablist">
+    <button role="tab" data-tab="live">Live</button><button role="tab" data-tab="words">Words</button>
+    <button role="tab" data-tab="kanji">Kanji</button><button role="tab" data-tab="settings">Settings</button>
+  </nav>
+</div>
+<div id="shade" hidden></div>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const KEY = "furigana" + location.pathname;
+let token = localStorage.getItem(KEY) || "";
+let news = null, tab = "live", view = "text", show = "learning", most = 100, listed = "", lastPassages = [];
+
+/** Makes an element. Text is always set as text, never as HTML. */
+function el(tag, attributes = {}, ...children) {
+  const made = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    if (name.startsWith("on")) made.addEventListener(name.slice(2), value);
+    else if (name in made && name !== "list") made[name] = value;
+    else made.setAttribute(name, value);
+  }
+  made.append(...children.filter(c => c !== null && c !== undefined));
+  return made;
+}
+
+class Locked extends Error {}
+async function ask(call, body = {}, signal) {
+  const photo = body instanceof Blob;
+  const answer = await fetch("api/" + call, {
+    method: "POST", body: photo ? body : JSON.stringify(body), signal, cache: "no-store",
+    headers: { Authorization: "Bearer " + token, "Content-Type": photo ? "application/octet-stream" : "application/json" },
+  });
+  const result = await answer.json();
+  if (answer.status === 401) { lock(); throw new Locked(); }
+  if (call !== "unlock" && !answer.ok) throw new Error(result.error);
+  return result;
+}
+/** Runs something the person asked for, and says so if it fails. */
+async function attempt(work) {
+  try { return await work(); }
+  catch (problem) {
+    if (!(problem instanceof Locked)) toast(problem instanceof TypeError ? "The desktop app can't be reached." : problem.message);
+  }
+}
+let toastTimer;
+function toast(text) {
+  $("toast").textContent = text; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").hidden = true, 4500);
+}
+
+// The passkey
+
+let waitTimer;
+function lock() {
+  token = ""; localStorage.removeItem(KEY); stopFollowing(); closeSheet();
+  $("app").hidden = true; $("lock").hidden = false; $("passkey").value = "";
+}
+function wait(seconds) {
+  clearInterval(waitTimer);
+  const until = Date.now() + seconds * 1000, button = $("lock").querySelector("button");
+  const tick = () => {
+    const left = Math.ceil((until - Date.now()) / 1000);
+    button.disabled = $("passkey").disabled = left > 0;
+    if (left <= 0) { clearInterval(waitTimer); $("lock-note").textContent = ""; return; }
+    $("lock-note").textContent = `Too many wrong passkeys. Try again in ${left > 90 ? Math.ceil(left / 60) + " minutes" : left + " seconds"}.`;
+  };
+  waitTimer = setInterval(tick, 500); tick();
+}
+function device() {
+  const agent = navigator.userAgent;
+  const model = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : "Browser";
+  const browser = /EdgA?\//.test(agent) ? "Edge" : /Firefox|FxiOS/.test(agent) ? "Firefox" : /Chrome|CriOS/.test(agent) ? "Chrome" : /Safari/.test(agent) ? "Safari" : "";
+  return browser ? `${model}, ${browser}` : model;
+}
+let unlocking = false;
+$("lock").addEventListener("submit", async event => {
+  event.preventDefault();
+  const passkey = $("passkey").value.trim();
+  if (unlocking || passkey.length !== 4) { if (!unlocking) $("lock-note").textContent = "The passkey has 4 characters."; return; }
+  unlocking = true;
+  try {
+    const result = await ask("unlock", { passkey, device: device() });
+    if (result.token) {
+      token = result.token; localStorage.setItem(KEY, token);
+      $("lock-note").textContent = ""; $("passkey").blur(); open();
+    } else {
+      $("passkey").value = "";
+      if (result.wait) wait(result.wait);
+      else $("lock-note").textContent = `That passkey is not right. ${result.left} ${result.left === 1 ? "try" : "tries"} left.`;
+    }
+  } catch { $("lock-note").textContent = "The desktop app can't be reached. Is it open, and is this phone on the same network?"; }
+  unlocking = false;
+});
+$("passkey").addEventListener("input", () => { if ($("passkey").value.trim().length === 4) $("lock").requestSubmit(); });
+
+// Following the desktop app
+
+let following = null;
+function stopFollowing() { following?.abort(); following = null; }
+async function follow() {
+  stopFollowing();
+  const mine = following = new AbortController();
+  while (following === mine) {
+    try {
+      const latest = await ask("news", { since: news?.version }, mine.signal);
+      if (following !== mine) return;
+      const changed = latest.version !== news?.version;
+      news = latest;
+      if (changed || $("summary").dataset.lost) drawNews();
+    } catch (problem) {
+      if (following !== mine || problem instanceof Locked) return;
+      $("summary").textContent = "The desktop app can't be reached. Trying again…"; $("summary").dataset.lost = "1";
+      if (news) news.version = "";
+      await new Promise(done => setTimeout(done, 1500));
+    }
+  }
+}
+function open() { $("lock").hidden = true; $("app").hidden = false; news = null; choose(tab); follow(); }
+document.addEventListener("visibilitychange", () => {
+  if (!token) return;
+  if (document.hidden) stopFollowing(); else { follow(); loadPicture(); }
+});
+
+function drawNews() {
+  delete $("summary").dataset.lost;
+  $("window").textContent = news.window || "No window chosen";
+  $("summary").textContent = news.window ? news.summary : "Choose the window to read in the desktop app.";
+  $("show").textContent = news.enabled ? "Hide furigana" : "Show furigana";
+  $("show").disabled = !news.window;
+  $("view").hidden = !news.picture;
+  if (!news.picture && view === "picture") view = "text";
+  drawLive();
+  if ((tab === "words" || tab === "kanji") && listed !== news.log + JSON.stringify(news.settings)) loadRows();
+  if (tab === "settings" && !$("settings").contains(document.activeElement)) drawSettings();
+}
+$("show").addEventListener("click", () => attempt(() => ask("show", { on: !news.enabled })));
+
+function ruby(pieces, withKana = true) {
+  return pieces.map(([text, kana]) => kana && withKana ? el("ruby", {}, text, el("rt", {}, kana)) : text);
+}
+/** Menus and other text without any Japanese is left out. */
+const japanese = passages => passages.filter(pieces => pieces.some(p => p.ruby || /[\u3040-\u30ff\u3400-\u9fff]/.test(p.text)));
+function drawPassages(into, passages, old) {
+  into.replaceChildren(...passages.map(pieces => el("p", { className: old ? "passage old" : "passage", lang: "ja" }, ...pieces.map(piece =>
+    piece.ruby ? el("span", { className: "word", onclick: () => openWord(piece) }, ...ruby(piece.ruby, !piece.known)) : piece.text))));
+}
+function drawLive() {
+  for (const button of $("view").children) button.classList.toggle("on", button.dataset.view === view);
+  $("picture").hidden = view !== "picture";
+  $("passages").hidden = view === "picture";
+  if (view === "picture") return loadPicture();
+  const now = japanese(news?.passages ?? []);
+  if (now.length) lastPassages = now;
+  // Between two subtitles, the last one stays readable.
+  const keep = !now.length && news?.window && news.enabled && lastPassages.length;
+  if (now.length || keep) drawPassages($("passages"), lastPassages, !now.length);
+  else {
+    lastPassages = [];
+    $("passages").replaceChildren(el("p", { className: "empty" }, !news ? "" : !news.window
+      ? "Text from the window you choose on the desktop appears here, with furigana. You can also read a photo from this phone."
+      : news.enabled ? "No Japanese text is on screen." : "Furigana is switched off."));
+  }
+}
+$("view").addEventListener("click", event => { if (event.target.dataset.view) { view = event.target.dataset.view; drawLive(); } });
+
+// Pictures
+
+function drawMarks(canvas, picture, result) {
+  canvas.width = result.width; canvas.height = result.height;
+  const pen = canvas.getContext("2d"), rgb = (c, a = 1) => `rgb(${c.join(" ")} / ${a})`;
+  pen.drawImage(picture, 0, 0, result.width, result.height);
+  pen.textAlign = "center"; pen.textBaseline = "middle"; pen.lineJoin = "round";
+  for (const mark of result.marks) {
+    if (mark.patch) {
+      const p = mark.patch;
+      pen.fillStyle = rgb(p.colour, p.opacity); pen.fillRect(p.x, p.y, p.w, p.h);
+    }
+    pen.font = `500 ${mark.size}px "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", "Yu Gothic", sans-serif`;
+    pen.fillStyle = rgb(mark.text);
+    for (const [kana, x, y] of mark.kana) {
+      if (mark.outline) { pen.strokeStyle = rgb(mark.outline); pen.lineWidth = Math.max(2, mark.size * .2); pen.strokeText(kana, x, y); }
+      pen.fillText(kana, x, y);
+    }
+  }
+}
+function load(source) {
+  return new Promise((done, failed) => {
+    const picture = new Image();
+    picture.onload = () => done(picture); picture.onerror = () => failed(new Error("This picture can't be opened."));
+    picture.src = source;
+  });
+}
+let loadingPicture = false;
+async function loadPicture() {
+  if (loadingPicture) return;
+  loadingPicture = true;
+  while (token && tab === "live" && view === "picture" && !document.hidden) {
+    const started = Date.now();
+    try {
+      const result = await ask("picture");
+      if (result.image) drawMarks($("picture"), await load(result.image), result);
+    } catch { await new Promise(done => setTimeout(done, 1500)); }
+    await new Promise(done => setTimeout(done, Math.max(50, 500 - (Date.now() - started))));
+  }
+  loadingPicture = false;
+}
+$("take").addEventListener("click", () => $("file").click());
+$("again").addEventListener("click", () => $("file").click());
+$("back").addEventListener("click", () => choose("live"));
+$("file").addEventListener("change", () => attempt(async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  const address = URL.createObjectURL(file);
+  try {
+    const original = await load(address);
+    // The browser has already turned it upright, and sends less than the camera took.
+    const share = Math.min(1, 2400 / Math.max(original.naturalWidth, original.naturalHeight));
+    const canvas = $("photo-picture");
+    canvas.width = Math.round(original.naturalWidth * share); canvas.height = Math.round(original.naturalHeight * share);
+    canvas.getContext("2d").drawImage(original, 0, 0, canvas.width, canvas.height);
+    for (const section of document.querySelectorAll("section")) section.hidden = section.id !== "photo";
+    $("photo").scrollTop = 0;
+    $("photo-passages").replaceChildren(el("p", { className: "empty" }, "Reading…"));
+    const small = await new Promise(done => canvas.toBlob(done, "image/jpeg", .9));
+    const picture = await load(URL.createObjectURL(small));
+    let result;
+    try { result = await ask("photo", small); }
+    catch (problem) { $("photo-passages").replaceChildren(); throw problem; }
+    drawMarks(canvas, picture, result); URL.revokeObjectURL(picture.src);
+    const passages = japanese(result.passages);
+    if (passages.length) drawPassages($("photo-passages"), passages);
+    else $("photo-passages").replaceChildren(el("p", { className: "empty" }, "No Japanese text was found in this photo."));
+  } finally { URL.revokeObjectURL(address); }
+}));
+
+// Lists
+
+function cross() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS(svg.namespaceURI, "path");
+  svg.setAttribute("viewBox", "0 0 16 16"); path.setAttribute("d", "M2 2 14 14M14 2 2 14"); svg.append(path);
+  return svg;
+}
+function knownButton(row, body) {
+  return el("button", {
+    className: row.known ? "on" : "", disabled: !!row.byKanji, "aria-pressed": String(row.known),
+    title: row.byKanji ? "Every kanji in this word is known" : "",
+    onclick: event => { event.stopPropagation(); attempt(async () => { await ask("known", { ...body, known: !row.known }); closeSheet(); loadRows(); }); },
+  }, "Known");
+}
+let loadingRows = 0;
+async function loadRows() {
+  if (tab !== "words" && tab !== "kanji") return;
+  const mine = ++loadingRows;
+  const wanted = news ? news.log + JSON.stringify(news.settings) : "";
+  await attempt(async () => {
+    const result = await ask(tab, { show, search: $("search").value, most });
+    if (mine !== loadingRows) return;
+    listed = wanted;
+    const open = new Set([...$("rows").querySelectorAll(".open")].map(r => r.dataset.key));
+    const made = result.rows.map(tab === "kanji" ? kanjiRow : wordRow);
+    made.forEach(row => row.classList.toggle("open", open.has(row.dataset.key)));
+    const recent = news?.settings.recent ?? 10;
+    if (tab === "words" && made.length) {
+      if (result.total > recent) made.splice(recent, 0, el("h2", {}, "Earlier"));
+      made.unshift(el("h2", {}, `Most recent ${Math.min(recent, result.total)}`));
+    }
+    if (!made.length) made.push(el("p", { className: "empty" }, $("search").value || show !== "learning" ? "Nothing matches."
+      : tab === "words" ? "Words with kanji are listed here as they are read." : "Each kanji from the words you read is listed here."));
+    $("rows").replaceChildren(...made);
+    $("more").hidden = result.rows.length >= result.total || most >= 500;
+    const learning = news?.learning ?? 0;
+    $("count").textContent = learning === 1 ? "1 word to learn" : `${learning} words to learn`;
+    $("clear").disabled = $("export").disabled = learning === 0;
+  });
+}
+function rowOf(key, name, row, body, sentence) {
+  return el("div", { className: "row", "data-key": key, onclick: event => event.currentTarget.classList.toggle("open") },
+    name, el("div", { className: "lines" }, ...row.lines.map(line => el("div", {}, line))),
+    el("div", { className: "buttons" }, knownButton(row, body), row.logged ? el("button", {
+      className: "square", "aria-label": "Remove from the list",
+      onclick: event => { event.stopPropagation(); attempt(async () => { await ask("remove", body); loadRows(); }); },
+    }, cross()) : null),
+    sentence ? el("div", { className: "sentence", lang: "ja" }, sentence) : null);
+}
+const wordRow = row => rowOf(row.lemma + "\t" + row.reading, el("div", { className: "name", lang: "ja" }, ...ruby(row.ruby)), row,
+  { lemma: row.lemma, reading: row.reading }, row.sentence);
+const kanjiRow = row => rowOf(row.kanji, el("div", { className: "name one", lang: "ja" }, row.kanji), row, { kanji: row.kanji });
+
+$("which").addEventListener("click", event => {
+  if (!event.target.dataset.show) return;
+  show = event.target.dataset.show; most = 100; drawChoice(); $("list").scrollTop = 0; loadRows();
+});
+function drawChoice() { for (const button of $("which").children) button.classList.toggle("on", button.dataset.show === show); }
+let searchTimer;
+$("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { most = 100; loadRows(); }, 200); });
+$("more").addEventListener("click", () => { most = 500; loadRows(); });
+$("clear").addEventListener("click", () => openSheet(
+  el("p", {}, el("strong", {}, "Clear all words and kanji?")),
+  el("p", { className: "muted" }, "What you marked as known stays."),
+  el("div", { className: "bar" }, el("button", { className: "main", onclick: () => attempt(async () => { await ask("clear"); closeSheet(); loadRows(); }) }, "Clear words and kanji"),
+    el("button", { onclick: closeSheet }, "Cancel"))));
+$("export").addEventListener("click", () => attempt(async () => {
+  $("export").disabled = true;
+  try {
+    const deck = await ask("export");
+    openSheet(el("p", {}, el("strong", {}, `Saved ${deck.cards} ${deck.cards === 1 ? "card" : "cards"}.`)),
+      el("p", { className: "muted" }, `${deck.name} is in the export folder of the desktop app. You can also get it on this phone and open it with Anki.`),
+      el("div", { className: "bar" }, el("a", { className: "main", href: deck.link, download: deck.name }, "Download to this phone"),
+        el("button", { onclick: closeSheet }, "Close")));
+  } finally { $("export").disabled = false; }
+}));
+
+// A word that was tapped
+
+function openSheet(...content) { $("sheet").replaceChildren(...content.filter(c => c)); $("sheet").hidden = $("shade").hidden = false; }
+function closeSheet() { $("sheet").hidden = $("shade").hidden = true; }
+$("shade").addEventListener("click", closeSheet);
+document.addEventListener("keydown", event => { if (event.key === "Escape") closeSheet(); });
+function openWord(piece) {
+  attempt(async () => {
+    const body = { lemma: piece.lemma, reading: piece.reading }, row = await ask("word", body);
+    openSheet(el("div", { className: "name", lang: "ja" }, ...ruby(row.ruby)), ...row.lines.map(line => el("p", {}, line)),
+      row.byKanji ? el("p", { className: "muted" }, "Known, because every kanji in it is.") : null,
+      el("div", { className: "bar" }, knownButton(row, body), el("button", { onclick: closeSheet }, "Close")));
+  });
+}
+
+// Settings
+
+let settingTimer, pending = {};
+function set(changes, soon) {
+  Object.assign(pending, changes); Object.assign(news.settings, changes);
+  clearTimeout(settingTimer);
+  settingTimer = setTimeout(() => { const sent = pending; pending = {}; attempt(() => ask("settings", sent)); }, soon ? 250 : 0);
+}
+function drawSettings() {
+  if (!news) return;
+  const s = news.settings, languages = { english: "English", korean: "Korean (한국어)", vietnamese: "Vietnamese (Tiếng Việt)" };
+  const check = (name, on, change) => el("label", {}, el("span", {}, name), el("input", { type: "checkbox", checked: on, onchange: e => change(e.target.checked) }));
+  const again = changes => { set(changes); drawSettings(); };
+  const slider = (name, value, min, max, unit, change) => {
+    const shown = el("span", { className: "muted" }, value + unit);
+    return el("div", { className: "stack" }, el("span", { className: "name" }, name), shown, el("input", {
+      type: "range", min, max, value, "aria-label": name, oninput: e => { shown.textContent = e.target.value + unit; change(+e.target.value); },
+    }));
+  };
+  const hex = c => "#" + c.map(v => v.toString(16).padStart(2, "0")).join("");
+  const colour = (name, key, automatic, first) => el("div", { className: "stack" }, el("span", { className: "name" }, name),
+    s[key] ? el("input", { type: "color", value: hex(s[key]), "aria-label": name, oninput: e => set({ [key]: [1, 3, 5].map(i => parseInt(e.target.value.slice(i, i + 2), 16)) }, true) }) : null,
+    el("div", { className: "choice" }, el("button", { className: s[key] ? "" : "on", onclick: () => again({ [key]: null }) }, automatic),
+      el("button", { className: s[key] ? "on" : "", onclick: () => s[key] || again({ [key]: first }) }, "My own")));
+  const set_ = (title, ...rows) => [el("h2", {}, title), el("div", { className: "set" }, ...rows)];
+  const top = $("settings").scrollTop;
+  $("settings").replaceChildren(
+    ...set_("Translations in the lists", ...Object.entries(languages).map(([key, name]) => check(name, s[key], on => set({ [key]: on })))),
+    ...set_("Translations on Anki cards",
+      check("Same as in the lists", !s.card_languages, on => again({ card_languages: on ? null : { english: s.english, korean: s.korean, vietnamese: s.vietnamese } })),
+      ...(s.card_languages ? Object.entries(languages).map(([key, name]) => check(name, s.card_languages[key], on => set({ card_languages: { ...s.card_languages, [key]: on } }))) : [])),
+    ...set_("Furigana on the desktop",
+      slider("Size", Math.round(s.size * 100), 20, 100, "% of the text", v => set({ size: v / 100 }, true)),
+      colour("Text color", "text_colour", "Match", [179, 64, 42]), colour("Background color", "background", "Match", [255, 246, 214]),
+      slider("Background opacity", Math.round(s.opacity * 100), 0, 100, "%", v => set({ opacity: v / 100 }, true))),
+    ...set_("Videos", check("Read a media player's subtitles ahead", s.read_ahead, on => set({ read_ahead: on }))),
+    ...set_("Word list", slider("Most recent words at the top", s.recent, 5, 20, "", v => set({ recent: v }, true)),
+      el("div", { className: "stack" }, el("span", { className: "name" }, "Anki deck name"), el("input", { type: "text", value: s.deck, "aria-label": "Anki deck name", onchange: e => set({ deck: e.target.value }) }))),
+    ...set_("This phone", el("div", {}, el("span", { className: "name" }, "Connected"), el("button", { className: "warn", onclick: () => attempt(async () => { await ask("leave"); lock(); }) }, "Disconnect"))),
+    el("p", { className: "muted" }, `Furigana Overlay ${news.app}. The window to read, the data folder and the shortcut key are set in the desktop app.`));
+  $("settings").scrollTop = top;
+}
+
+function choose(wanted) {
+  tab = wanted;
+  for (const button of document.querySelectorAll("nav button")) button.setAttribute("aria-selected", String(button.dataset.tab === tab));
+  const section = tab === "words" || tab === "kanji" ? "list" : tab;
+  for (const s of document.querySelectorAll("section")) s.hidden = s.id !== section;
+  if (section === "list") { most = 100; $("search").value = ""; $("rows").replaceChildren(); $("list").scrollTop = 0; drawChoice(); loadRows(); }
+  if (section === "settings") drawSettings();
+  if (section === "live") drawLive();
+}
+document.querySelector("nav").addEventListener("click", event => { if (event.target.dataset.tab) choose(event.target.dataset.tab); });
+
+if (token) open(); else lock();
+</script>
+</body>
+</html>

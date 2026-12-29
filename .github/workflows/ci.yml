@@ -1,0 +1,94 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # One build number for all systems.
+  number:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.number.outputs.build }}
+    steps:
+      - id: number
+        run: echo "build=$(date -u +%Y%m%d).${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: number
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, runner: windows-latest }
+          - { system: macos, runner: macos-latest }
+          # An older Ubuntu, so that the program also starts on older systems.
+          - { system: linux, runner: ubuntu-22.04 }
+    defaults:
+      run:
+        shell: bash
+    env:
+      FURIGANA_BUILD: ${{ needs.number.outputs.build }}
+      # The Windows program then needs no Visual C++ files installed.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Check
+        run: cargo clippy --release --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --release --locked
+      - name: Build
+        if: matrix.system != 'macos'
+        run: cargo build --release --locked
+      - name: Build the macOS app
+        if: matrix.system == 'macos'
+        run: UNIVERSAL=1 scripts/bundle-macos.sh
+      - name: Pack
+        run: scripts/package.sh ${{ matrix.system }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: furigana-overlay-${{ matrix.system }}
+          path: dist/furigana-overlay-*
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "::error::The tag is $GITHUB_REF_NAME but Cargo.toml says $version"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --title "Furigana Overlay ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag

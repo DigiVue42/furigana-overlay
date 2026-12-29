@@ -1,0 +1,8 @@
+/target/
+/dist/
+/sources/
+# Made when the program runs from this folder
+/data/
+/export/
+.DS_Store
+Thumbs.db
